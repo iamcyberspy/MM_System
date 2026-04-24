@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   LayoutDashboard, 
   Users, 
@@ -25,12 +25,13 @@ import {
   CreditCard,
   ChevronLeft,
   ChevronRight,
-  LogOut,
-  User as UserIcon,
-  ArrowUpDown,
   ChevronUp,
   ChevronDown,
   RefreshCw,
+  LogOut,
+  User as UserIcon,
+  ArrowUpDown,
+  Download,
   Check
 } from 'lucide-react';
 import { 
@@ -244,10 +245,21 @@ const MembersView = ({ onSelectMember, members, onAdd }: { onSelectMember: (m: M
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [planFilter, setPlanFilter] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState<string>('');
   const [sortConfig, setSortConfig] = useState<{ key: keyof Member; direction: 'asc' | 'desc' } | null>(null);
   const [isAdding, setIsAdding] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 5;
+
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery);
+    }, 300);
+
+    return () => {
+      clearTimeout(handler);
+    };
+  }, [searchQuery]);
 
   const filteredMembers = useMemo(() => {
     let result = members.filter(member => {
@@ -257,8 +269,8 @@ const MembersView = ({ onSelectMember, members, onAdd }: { onSelectMember: (m: M
       
       const matchPlan = planFilter === 'All' || member.plan === planFilter;
       
-      const matchSearch = member.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                          member.email.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchSearch = member.name.toLowerCase().includes(debouncedSearchQuery.toLowerCase()) || 
+                          member.email.toLowerCase().includes(debouncedSearchQuery.toLowerCase());
 
       return matchStatus && matchPlan && matchSearch;
     });
@@ -301,14 +313,50 @@ const MembersView = ({ onSelectMember, members, onAdd }: { onSelectMember: (m: M
       : <ChevronDown size={14} className="ml-1 text-primary" />;
   };
 
+  const handleExportCSV = () => {
+    const headers = ['ID', 'Name', 'Email', 'Status', 'Plan', 'Role', 'Join Date'];
+    const csvRows = [
+      headers.join(','),
+      ...filteredMembers.map(m => [
+        m.id,
+        `"${m.name}"`,
+        m.email,
+        m.status,
+        m.plan,
+        m.role,
+        m.joinDate
+      ].join(','))
+    ];
+    
+    const csvContent = csvRows.join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `members_export_${new Date().toISOString().split('T')[0]}.csv`);
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <h1 className="text-3xl font-bold">สมาชิก</h1>
-        <button className="btn-primary" onClick={() => setIsAdding(true)}>
-          <Plus size={18} />
-          <span>เพิ่มสมาชิก</span>
-        </button>
+        <div className="flex gap-2">
+          <button 
+            className="flex items-center justify-center gap-2 px-4 py-2 bg-surface-container border border-outline-variant rounded-md text-sm font-bold hover:bg-surface-container-high transition-colors"
+            onClick={handleExportCSV}
+          >
+            <Download size={18} />
+            <span>ส่งออก CSV</span>
+          </button>
+          <button className="btn-primary" onClick={() => setIsAdding(true)}>
+            <Plus size={18} />
+            <span>เพิ่มสมาชิก</span>
+          </button>
+        </div>
       </header>
 
       {/* Add Member Modal */}
